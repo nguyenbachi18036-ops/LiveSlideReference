@@ -50,6 +50,11 @@ function createAuth({ dataDir, operatorPassword }) {
     checkPassword: (pw) => !!operatorPassword && safeEq(pw, operatorPassword),
     operatorToken: () => 'op.' + mac('op:' + operatorPassword),
     verifyOperator: (tok) => !!operatorPassword && !!tok && safeEq(tok, 'op.' + mac('op:' + operatorPassword)),
+    // Token chỉ-xem cho Program Output / OBS Browser Source: nhúng được vào URL mà không lộ quyền điều khiển Operator
+    programToken: () => 'pg.' + mac('pg:' + operatorPassword),
+    verifyProgram: (tok) =>
+      !!operatorPassword && !!tok &&
+      (safeEq(tok, 'op.' + mac('op:' + operatorPassword)) || safeEq(tok, 'pg.' + mac('pg:' + operatorPassword))),
     teamToken: (team) => 'tm.' + team.id + '.' + mac('team:' + team.id + ':' + team.pin),
     verifyTeam: (tok, team) => !!team && !!tok && safeEq(tok, 'tm.' + team.id + '.' + mac('team:' + team.id + ':' + team.pin)),
   };

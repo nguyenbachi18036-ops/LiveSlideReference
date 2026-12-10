@@ -1,0 +1,58 @@
+<!doctype html>
+<html lang="vi">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <meta name="robots" content="noindex" />
+  <title>OBS Output</title>
+  <script>
+    // ?bg=transparent (mặc định) | black | green | blue | #rrggbb → nền trang (OBS Browser Source hỗ trợ nền trong suốt)
+    (function () {
+      var q = new URLSearchParams(location.search);
+      var bg = (q.get('bg') || 'transparent').toLowerCase();
+      var map = { transparent: 'transparent', black: '#000', green: '#00ff00', blue: '#0000ff' };
+      var color = map[bg] || (/^#?[0-9a-f]{6}$/.test(bg) ? '#' + bg.replace('#', '') : 'transparent');
+      document.documentElement.style.setProperty('--obs-bg', color);
+      document.documentElement.dataset.bg = color === 'transparent' ? 'transparent' : 'solid';
+    })();
+  </script>
+  <style>
+    html, body { margin: 0; height: 100%; background: var(--obs-bg, transparent); overflow: hidden; cursor: none; }
+    /* OBS Browser Source nên đặt 1920×1080; khung 16:9 luôn căn giữa nếu tỉ lệ khác */
+    #wrap { position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%);
+            width: min(100vw, 177.7778vh); height: min(100vh, 56.25vw); background: transparent; }
+    #wrap > .stage { position: absolute; inset: 0; opacity: 0; aspect-ratio: auto; }
+    #wrap > .stage.front { opacity: 1; }
+    .stage { position: relative; background: transparent; overflow: hidden; }
+    /* Nền trong suốt: viền thừa quanh slide/mặt (Fit) cũng trong suốt; nền màu (chroma): giữ khung đen như Program */
+    .stage .layer { position: absolute; overflow: hidden; background: #000; }
+    html[data-bg="transparent"] .stage .layer { background: transparent; }
+    .stage .layer > video, .stage .layer > canvas, .stage .layer > iframe { width: 100%; height: 100%; display: block; border: 0; }
+    .stage .layer > video.contain, .stage .layer > canvas { object-fit: contain; }
+    .stage .layer > video.cover { object-fit: cover; }
+    .stage .layer iframe { pointer-events: none; }
+    #preload { visibility: hidden; z-index: -1; opacity: 1 !important; }
+    /* Chỉ hiện khi thiếu/sai token (dùng "Interact" trong OBS để nhập mật khẩu, hoặc copy lại URL từ Operator) */
+    #login { position: fixed; inset: 0; display: none; flex-direction: column; gap: 10px; align-items: center; justify-content: center;
+             cursor: auto; font: 14px system-ui; color: #ddd; background: #000c; }
+    #login form { display: flex; gap: 8px; }
+    #login input, #login button { padding: 8px 12px; border-radius: 6px; border: 1px solid #333; background: #111; color: #eee; }
+  </style>
+  <script src="/vendor/simplepeer.min.js"></script>
+  <script type="module" src="/js/program.js"></script>
+</head>
+<body>
+  <div id="wrap">
+    <div id="stageA"></div>
+    <div id="stageB"></div>
+    <div id="preload"></div>
+  </div>
+  <div id="login">
+    <div>OBS Output chưa có quyền xem. Copy lại URL ở nút <b>OBS Output</b> trong Operator, hoặc nhập mật khẩu:</div>
+    <form>
+      <input type="password" placeholder="Mật khẩu Operator" autofocus />
+      <button>Kết nối</button>
+    </form>
+  </div>
+</body>
+</html>

@@ -38,6 +38,7 @@
       </form>
       <div class="ml-auto flex items-center gap-2">
         <button @click="openProgram" class="rounded bg-neutral-800 hover:bg-neutral-700 px-3 py-1.5">↗ Mở Program Output</button>
+        <button @click="openObs" class="rounded bg-neutral-800 hover:bg-neutral-700 px-3 py-1.5" title="Đưa hình Program vào OBS Studio bằng Browser Source">🎥 OBS Output</button>
         <button @click="cleanup" class="rounded bg-neutral-800 hover:bg-red-700 px-3 py-1.5">Dọn dẹp sau sự kiện</button>
         <button @click="logout" class="rounded px-3 py-1.5 text-neutral-400 hover:text-white">Đăng xuất</button>
       </div>
@@ -302,6 +303,37 @@
           <p class="text-red-400 mt-2" x-show="error" x-text="error"></p>
         </section>
       </main>
+    </div>
+  </div>
+
+  <!-- ===== OBS Output: URL Browser Source + hướng dẫn ===== -->
+  <div x-show="obs.open" x-transition.opacity class="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/70" @click.self="obs.open=false" @keydown.escape.window="obs.open=false">
+    <div class="w-full max-w-2xl bg-neutral-900 border border-neutral-800 rounded-2xl p-6 flex flex-col gap-4">
+      <div class="flex items-center gap-2">
+        <h2 class="text-lg font-bold">🎥 Đẩy hình Program sang OBS Studio</h2>
+        <button @click="obs.open=false" class="ml-auto rounded px-2 py-1 text-neutral-400 hover:text-white">✕</button>
+      </div>
+      <div class="flex flex-wrap items-center gap-2">
+        <span class="text-neutral-400">Nền:</span>
+        <template x-for="b in obsBgs" :key="b.id">
+          <button @click="obs.bg=b.id" class="rounded border px-3 py-1.5"
+                  :class="obs.bg===b.id ? 'bg-blue-600 border-blue-500 font-semibold' : 'bg-neutral-800 border-neutral-700 hover:bg-neutral-700'" x-text="b.label"></button>
+        </template>
+      </div>
+      <div class="flex items-center gap-2">
+        <input :value="obsUrl" readonly @focus="$event.target.select()" class="flex-1 font-mono text-xs rounded bg-neutral-800 border border-neutral-700 px-2 py-2 focus:outline-none focus:border-blue-500" />
+        <button @click="copyObsUrl" class="rounded bg-blue-600 hover:bg-blue-500 font-semibold px-3 py-2" x-text="obs.copied ? '✓ Đã copy' : 'Copy URL'"></button>
+        <button @click="previewObs" class="rounded bg-neutral-800 hover:bg-neutral-700 px-3 py-2">Xem thử</button>
+      </div>
+      <p class="text-red-400" x-show="obs.error" x-text="obs.error"></p>
+      <ol class="list-decimal pl-5 flex flex-col gap-1.5 text-neutral-300">
+        <li>Trong OBS: <b>Sources → + → Browser</b> (Nguồn trình duyệt), đặt tên ví dụ <i>Hybrid Stage</i>.</li>
+        <li>Dán URL ở trên vào ô <b>URL</b>. Đặt <b>Width 1920</b>, <b>Height 1080</b>.</li>
+        <li>Bật <b>Control audio via OBS</b> để tiếng video MP4 vào mixer OBS.</li>
+        <li>Bỏ chọn <b>Shutdown source when not visible</b> để luồng share không bị ngắt khi chuyển scene.</li>
+        <li>Nền <b>Trong suốt</b>: phần không có slide/mặt sẽ xuyên thấu, đặt nguồn này lên trên camera/nền trong OBS. Nền <b>Xanh lá</b>: dùng filter <b>Chroma Key</b> nếu cần.</li>
+      </ol>
+      <p class="text-xs text-neutral-500">URL chứa mã chỉ-xem (không điều khiển được Operator). Mã đổi khi đổi mật khẩu Operator, khi đó copy lại URL. Máy chạy OBS khác máy server: thay <span class="font-mono">localhost</span> bằng IP LAN của server.</p>
     </div>
   </div>
 </body>

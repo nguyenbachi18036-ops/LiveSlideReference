@@ -384,6 +384,49 @@ Alpine.data('operator', () => ({
     window.open('/program', 'hs_program', 'popup,width=1280,height=720');
   },
 
+  // ---------- OBS Output: URL Browser Source có token chỉ-xem ----------
+  obs: { open: false, token: '', bg: 'transparent', copied: false, error: '' },
+  obsBgs: [
+    { id: 'transparent', label: 'Trong suốt' },
+    { id: 'black', label: 'Đen' },
+    { id: 'green', label: 'Xanh lá (chroma)' },
+  ],
+  get obsUrl() {
+    if (!this.obs.token) return '';
+    const q = new URLSearchParams({ token: this.obs.token });
+    if (this.obs.bg !== 'transparent') q.set('bg', this.obs.bg);
+    return `${location.origin}/obs-output?${q}`;
+  },
+  async openObs() {
+    this.obs.open = true;
+    this.obs.copied = false;
+    this.obs.error = '';
+    try {
+      this.obs.token = (await api('/api/operator/obs-token', { token: this.token })).token;
+    } catch (e) {
+      this.obs.error = e.message;
+    }
+  },
+  previewObs() {
+    if (this.obsUrl) window.open(this.obsUrl, 'hs_obs', 'popup,width=1280,height=720');
+  },
+  async copyObsUrl() {
+    if (!this.obsUrl) return;
+    try {
+      await navigator.clipboard.writeText(this.obsUrl);
+    } catch {
+      // http qua IP LAN không có Clipboard API → chọn sẵn để Ctrl+C
+      const i = document.createElement('textarea');
+      i.value = this.obsUrl;
+      document.body.appendChild(i);
+      i.select();
+      document.execCommand('copy');
+      i.remove();
+    }
+    this.obs.copied = true;
+    setTimeout(() => (this.obs.copied = false), 1500);
+  },
+
   onKey(e) {
     if (!this.token || /INPUT|TEXTAREA|SELECT/.test(e.target.tagName)) return;
     if (e.ctrlKey && e.key === 'Enter') { e.preventDefault(); return this.push(); }

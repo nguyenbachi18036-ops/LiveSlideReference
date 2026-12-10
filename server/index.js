@@ -64,6 +64,7 @@ app.get('/', sendPage('hall.html'));
 app.get('/room/:teamId', sendPage('room.html'));
 app.get('/operator', sendPage('operator.html'));
 app.get(['/program', '/viewer'], sendPage('program.html'));
+app.get('/obs-output', sendPage('obs-output.html')); // OBS Browser Source: nền trong suốt / chroma, không UI
 
 // Thư viện phía client phục vụ từ node_modules (không phụ thuộc CDN cho phần realtime)
 const nm = (p) => path.join(__dirname, 'node_modules', p);
@@ -116,6 +117,9 @@ app.post('/api/operator/login', (req, res) => {
   }
   res.json({ token: auth.operatorToken() });
 });
+
+// Token chỉ-xem để nhúng vào URL OBS Browser Source (OBS không dùng chung localStorage với trình duyệt Operator)
+app.get('/api/operator/obs-token', requireOperator, (req, res) => res.json({ token: auth.programToken() }));
 
 app.post('/api/teams/:teamId/upload', requireTeamOrOperator, (req, res) => {
   upload(req, res, (err) => {
@@ -335,8 +339,11 @@ const handlers = {
       c.teamId = team.id;
       c.name = String(m.userName || '').slice(0, 40) || 'Thành viên';
       rooms.addMember(team.id, c.id);
-    } else if (role === 'operator' || role === 'program') {
+    } else if (role === 'operator') {
       if (!auth.verifyOperator(m.token)) return hub.send(c, { type: 'room:kicked', reason: 'auth' });
+      c.role = role;
+    } else if (role === 'program') {
+      if (!auth.verifyProgram(m.token)) return hub.send(c, { type: 'room:kicked', reason: 'auth' });
       c.role = role;
     } else return;
     hub.send(c, { type: 'room:joined', id: c.id, role: c.role, teamId: c.teamId, iceServers: iceServers(), videoBitrateKbps: VIDEO_BITRATE_KBPS });
@@ -564,6 +571,7 @@ async function start() {
     console.log(`  Hall      http://localhost:${PORT}/`);
     console.log(`  Operator  http://localhost:${PORT}/operator`);
     console.log(`  Program   http://localhost:${PORT}/program`);
+    console.log(`  OBS       http://localhost:${PORT}/obs-output  (lấy URL có token ở nút "OBS Output" trong Operator)`);
   });
   if (!(HTTPS_PORT > 0)) return;
   let creds;
