@@ -1,0 +1,69 @@
+<!doctype html>
+<html lang="vi">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Hybrid Stage — Sảnh chờ</title>
+  <link rel="stylesheet" href="/css/tw.css" />
+  <link rel="stylesheet" href="/css/app.css" />
+  <script type="module" src="/js/hall.js"></script>
+</head>
+<body class="bg-neutral-950 text-neutral-100 min-h-screen" x-data="hall" x-cloak>
+  <!-- Ticker -->
+  <div class="bg-amber-400 text-black font-semibold text-sm ticker py-1.5" x-show="state.ticker">
+    <span x-text="'📢  ' + state.ticker"></span>
+  </div>
+
+  <main class="max-w-5xl mx-auto px-4 py-10">
+    <header class="flex items-end justify-between gap-4 mb-8">
+      <div>
+        <p class="text-xs uppercase tracking-[.3em] text-neutral-500">Hybrid Stage</p>
+        <h1 class="text-3xl font-bold mt-1">Sảnh chờ</h1>
+        <p class="text-neutral-400 mt-1">Chọn đội của bạn và nhập mã PIN 4 số để vào phòng chuẩn bị.</p>
+      </div>
+      <span class="text-xs flex items-center gap-2" :class="online ? 'text-emerald-400' : 'text-red-400'">
+        <span class="lamp" :class="online ? 'bg-emerald-400' : 'bg-red-500'"></span>
+        <span x-text="online ? 'Đã kết nối' : 'Đang kết nối lại…'"></span>
+      </span>
+    </header>
+
+    <div class="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+      <template x-for="t in state.teams" :key="t.id">
+        <button @click="open(t)"
+          class="text-left rounded-xl border border-neutral-800 bg-neutral-900 hover:border-neutral-600 hover:bg-neutral-800/80 transition p-5 focus:outline-none focus:ring-2 focus:ring-blue-500"
+          :class="t.status === 'onair' && 'border-red-600/70'">
+          <div class="flex items-center justify-between">
+            <h2 class="text-lg font-semibold" x-text="t.name"></h2>
+            <span class="lamp" :class="'lamp-' + t.status"></span>
+          </div>
+          <p class="mt-3 text-sm font-medium"
+             :class="{ 'text-neutral-400': t.status==='waiting', 'text-yellow-300': t.status==='checking', 'text-red-400 badge-onair': t.status==='onair' }"
+             x-text="label(t.status)"></p>
+          <p class="mt-1 text-xs text-neutral-500">
+            <span x-text="t.online + ' thành viên online'"></span>
+            <span x-show="t.sharing"> · đang share màn hình</span>
+          </p>
+        </button>
+      </template>
+    </div>
+    <p x-show="!state.teams.length" class="text-neutral-500">Chưa có đội nào. Kỹ thuật viên sẽ thêm đội trong Operator Dashboard.</p>
+  </main>
+
+  <!-- PIN modal -->
+  <div x-show="sel" x-transition.opacity class="fixed inset-0 bg-black/70 flex items-center justify-center p-4" @keydown.escape.window="sel=null">
+    <form @submit.prevent="join" @click.outside="sel=null" class="w-full max-w-sm bg-neutral-900 border border-neutral-700 rounded-2xl p-6">
+      <h3 class="text-xl font-semibold">Vào phòng <span x-text="sel?.name"></span></h3>
+      <label class="block mt-5 text-sm text-neutral-400">Tên của bạn</label>
+      <input x-model="userName" maxlength="40" required class="mt-1 w-full rounded-lg bg-neutral-800 border border-neutral-700 px-3 py-2 focus:outline-none focus:border-blue-500" placeholder="VD: Nguyễn Văn A" />
+      <label class="block mt-4 text-sm text-neutral-400">Mã PIN (4 số)</label>
+      <input x-ref="pin" x-model="pin" inputmode="numeric" autocomplete="one-time-code" pattern="\d{4}" maxlength="4" required
+        class="mt-1 w-full rounded-lg bg-neutral-800 border border-neutral-700 px-3 py-3 text-center text-3xl tracking-[.6em] font-mono focus:outline-none focus:border-blue-500" />
+      <p class="text-red-400 text-sm mt-3" x-text="error" x-show="error"></p>
+      <div class="flex gap-3 mt-6">
+        <button type="button" @click="sel=null" class="flex-1 rounded-lg border border-neutral-700 py-2.5 hover:bg-neutral-800">Hủy</button>
+        <button :disabled="busy" class="flex-1 rounded-lg bg-blue-600 hover:bg-blue-500 disabled:opacity-50 py-2.5 font-semibold">Vào phòng</button>
+      </div>
+    </form>
+  </div>
+</body>
+</html>

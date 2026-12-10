@@ -1,0 +1,159 @@
+<!doctype html>
+<html lang="vi">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Hybrid Stage — Phòng đội</title>
+  <link rel="stylesheet" href="/css/tw.css" />
+  <link rel="stylesheet" href="/css/app.css" />
+  <script src="/js/https-gate.js"></script>
+  <script src="/vendor/simplepeer.min.js"></script>
+  <script type="module" src="/js/room.js"></script>
+</head>
+<body class="bg-neutral-950 text-neutral-100 min-h-screen" x-data="room" x-cloak @keydown.window="onKey($event)">
+  <div class="bg-amber-400 text-black font-semibold text-sm ticker py-1.5" x-show="ticker">
+    <span x-text="'📢  ' + ticker"></span>
+  </div>
+
+  <!-- Header + đèn trạng thái -->
+  <header class="border-b border-neutral-800 bg-neutral-900/60">
+    <div class="max-w-7xl mx-auto px-4 py-4 flex flex-wrap items-center gap-4">
+      <a href="/" class="text-neutral-400 hover:text-white text-sm">← Sảnh</a>
+      <h1 class="text-2xl font-bold" x-text="team?.name || '…'"></h1>
+      <div class="flex items-center gap-2 rounded-full px-4 py-1.5 text-sm font-semibold"
+           :class="{ 'bg-neutral-800 text-neutral-300': status==='waiting', 'bg-yellow-400/15 text-yellow-300': status==='checking', 'bg-red-600 text-white': status==='onair' }">
+        <span class="lamp" :class="status==='onair' ? 'bg-white lamp-onair' : 'lamp-' + status"></span>
+        <span x-text="statusText"></span>
+      </div>
+      <div class="ml-auto flex items-center gap-4 text-sm text-neutral-400">
+        <span x-text="(team?.online || 0) + ' thành viên online'"></span>
+        <span class="flex items-center gap-1.5" :class="online ? 'text-emerald-400' : 'text-red-400'">
+          <span class="lamp" :class="online ? 'bg-emerald-400' : 'bg-red-500'"></span><span x-text="online ? 'Kết nối' : 'Mất kết nối…'"></span>
+        </span>
+        <span x-text="userName" class="text-neutral-500"></span>
+      </div>
+    </div>
+  </header>
+
+  <!-- Thông báo gõ cửa -->
+  <div x-show="knockBanner" x-transition class="bg-yellow-400 text-black">
+    <div class="max-w-7xl mx-auto px-4 py-3 flex items-center gap-3 font-medium">
+      <span class="text-xl">🔔</span>
+      <span>Kỹ thuật viên đang gõ cửa — kiểm tra tín hiệu của đội. Hãy bật share màn hình hoặc kiểm tra tài liệu dự phòng.</span>
+      <button class="ml-auto underline" @click="knockBanner=false">Đã hiểu</button>
+    </div>
+  </div>
+
+  <main class="max-w-7xl mx-auto px-4 py-6 grid gap-6 lg:grid-cols-[1.5fr_1fr]">
+    <!-- ===== Share màn hình ===== -->
+    <section class="rounded-2xl border border-neutral-800 bg-neutral-900 p-5">
+      <div class="flex items-center justify-between gap-3">
+        <h2 class="text-lg font-semibold">Trình chiếu chính — Share màn hình</h2>
+        <span x-show="team?.activeSource==='webrtc'" class="text-xs rounded bg-blue-500/15 text-blue-300 px-2 py-1">Nguồn đang chọn</span>
+      </div>
+      <div class="mt-4 rounded-xl overflow-hidden bg-black aspect-video relative">
+        <video x-ref="local" autoplay playsinline muted class="w-full h-full object-contain"></video>
+        <div x-show="!sharing" class="absolute inset-0 flex flex-col items-center justify-center text-neutral-500 text-center p-6">
+          <p class="text-4xl mb-3">🖥️</p>
+          <p x-show="!team?.sharing">Chưa share màn hình</p>
+          <p x-show="team?.sharing" class="text-emerald-400">Một thành viên khác trong đội đang share màn hình</p>
+        </div>
+        <div x-show="sharing" class="absolute top-3 left-3 rounded bg-black/70 text-xs px-2 py-1 font-mono" x-text="localInfo"></div>
+      </div>
+
+      <div class="mt-4 flex flex-wrap items-center gap-3">
+        <button x-show="!sharing" @click="startShare" :disabled="busyShare"
+          class="rounded-lg bg-emerald-600 hover:bg-emerald-500 disabled:opacity-50 px-5 py-3 font-semibold">▶ Bắt đầu Share Màn Hình</button>
+        <button x-show="sharing" @click="stopShare" class="rounded-lg bg-red-600 hover:bg-red-500 px-5 py-3 font-semibold">■ Dừng share</button>
+        <label class="text-sm text-neutral-400 flex items-center gap-2">Nội dung:
+          <select x-model="hint" @change="sharer?.setHint(hint)" class="bg-neutral-800 border border-neutral-700 rounded px-2 py-1.5 text-neutral-100">
+            <option value="detail">Slide / nhiều chữ (ưu tiên độ nét)</option>
+            <option value="motion">Video / chuyển động (ưu tiên độ mượt)</option>
+          </select>
+        </label>
+      </div>
+      <p class="text-red-400 text-sm mt-3" x-show="shareError" x-text="shareError"></p>
+
+      <div class="mt-4 grid sm:grid-cols-2 gap-3 text-sm">
+        <div class="rounded-lg bg-neutral-800/60 p-3">
+          <p class="text-neutral-400 text-xs uppercase tracking-wide">Hiện trường đang nhận</p>
+          <p class="mt-1" x-show="sharing">
+            <span :class="viewers.includes('operator') ? 'text-emerald-400' : 'text-neutral-500'">● Kỹ thuật viên</span> &nbsp;
+            <span :class="viewers.includes('program') ? 'text-emerald-400' : 'text-neutral-500'">● Màn hình phát sóng</span>
+          </p>
+          <p class="mt-1 font-mono text-xs text-neutral-300" x-show="remoteStats" x-text="remoteStats"></p>
+          <p class="mt-1 text-neutral-500" x-show="!sharing">—</p>
+        </div>
+        <div class="rounded-lg bg-neutral-800/60 p-3 text-neutral-400">
+          <p class="text-xs uppercase tracking-wide">Mẹo</p>
+          <ul class="mt-1 list-disc list-inside space-y-0.5 text-xs">
+            <li>Dùng Chrome/Edge trên máy tính, cắm dây mạng nếu có.</li>
+            <li>Chọn <b>tab</b> trình chiếu và tick <b>“Chia sẻ âm thanh”</b> nếu slide có video.</li>
+            <li>Tắt Zoom share screen — Zoom chỉ dùng cho mặt + tiếng.</li>
+          </ul>
+        </div>
+      </div>
+    </section>
+
+    <!-- ===== Tài liệu dự phòng ===== -->
+    <section class="rounded-2xl border border-neutral-800 bg-neutral-900 p-5 flex flex-col gap-5">
+      <div class="flex items-center justify-between gap-3">
+        <h2 class="text-lg font-semibold">Tài liệu dự phòng <span class="text-red-400">*</span></h2>
+        <span x-show="team && team.activeSource!=='webrtc'" class="text-xs rounded bg-blue-500/15 text-blue-300 px-2 py-1">Nguồn đang chọn</span>
+      </div>
+      <p class="text-sm text-neutral-400 -mt-3">Bắt buộc nộp trước giờ thi. Có thể ghi đè đến sát giờ lên sóng.</p>
+
+      <div @dragover.prevent="drag=true" @dragleave="drag=false" @drop.prevent="drag=false; pick($event.dataTransfer.files[0])"
+           class="rounded-xl border-2 border-dashed p-5 text-center transition" :class="drag ? 'border-blue-500 bg-blue-500/10' : 'border-neutral-700'">
+        <p class="text-sm text-neutral-300">Kéo thả file <b>PDF</b> hoặc <b>MP4</b> vào đây</p>
+        <label class="inline-block mt-3 rounded-lg bg-neutral-800 hover:bg-neutral-700 px-4 py-2 text-sm cursor-pointer">
+          Chọn file<input type="file" accept="application/pdf,video/mp4" class="hidden" @change="pick($event.target.files[0]); $event.target.value=''" />
+        </label>
+        <div x-show="progress !== null" class="mt-3 h-2 rounded bg-neutral-800 overflow-hidden"><div class="h-full bg-blue-500 transition-all" :style="`width:${(progress||0)*100}%`"></div></div>
+        <p class="text-red-400 text-sm mt-2" x-show="uploadError" x-text="uploadError"></p>
+      </div>
+
+      <div x-show="file" class="rounded-lg bg-neutral-800/60 p-3 flex items-center gap-3 text-sm">
+        <span class="text-2xl" x-text="file?.kind === 'pdf' ? '📄' : '🎬'"></span>
+        <div class="min-w-0">
+          <p class="truncate font-medium" x-text="file?.name"></p>
+          <p class="text-xs text-neutral-500" x-text="file ? fmtSize(file.size) + ' · ' + new Date(file.at).toLocaleTimeString('vi-VN') : ''"></p>
+        </div>
+        <button @click="removeFile" class="ml-auto text-neutral-400 hover:text-red-400 text-xs">Xóa</button>
+      </div>
+
+      <form @submit.prevent="saveLink" class="flex flex-col gap-2">
+        <label class="text-sm text-neutral-400">Hoặc dán link Canva / Google Slides (đã Publish / chia sẻ công khai)</label>
+        <div class="flex gap-2">
+          <input x-model="linkInput" type="url" placeholder="https://docs.google.com/presentation/d/…" class="flex-1 min-w-0 rounded-lg bg-neutral-800 border border-neutral-700 px-3 py-2 text-sm focus:outline-none focus:border-blue-500" />
+          <button class="rounded-lg bg-neutral-700 hover:bg-neutral-600 px-4 text-sm">Lưu</button>
+        </div>
+        <p class="text-xs" :class="linkError ? 'text-red-400' : 'text-neutral-500'" x-text="linkError || (link ? 'Đã lưu: ' + link.url : '')"></p>
+        <button type="button" x-show="link" @click="linkInput=''; saveLink()" class="self-start text-xs text-neutral-400 hover:text-red-400">Xóa link</button>
+      </form>
+    </section>
+
+    <!-- ===== Xem trước tài liệu + slide sync ===== -->
+    <section class="lg:col-span-2 rounded-2xl border border-neutral-800 bg-neutral-900 p-5" x-show="file || link">
+      <div class="flex flex-wrap items-center gap-3">
+        <h2 class="text-lg font-semibold" x-text="file?.kind==='pdf' ? 'Slide PDF (đồng bộ cả đội + màn hình phát sóng)' : file?.kind==='mp4' ? 'Video dự phòng' : 'Link nhúng'"></h2>
+        <template x-if="file?.kind==='pdf'">
+          <div class="ml-auto flex items-center gap-2">
+            <button @click="go(-1)" class="rounded-lg bg-neutral-800 hover:bg-neutral-700 px-4 py-2">◀ Trước</button>
+            <span class="font-mono w-20 text-center" x-text="(team?.page||1) + ' / ' + (team?.pageCount || '?')"></span>
+            <button @click="go(1)" class="rounded-lg bg-neutral-800 hover:bg-neutral-700 px-4 py-2">Sau ▶</button>
+          </div>
+        </template>
+      </div>
+      <p class="text-xs text-neutral-500 mt-1" x-show="lastBy" x-text="lastBy"></p>
+      <div class="mt-4 bg-black rounded-xl overflow-hidden aspect-video relative">
+        <canvas x-ref="pdf" x-show="file?.kind==='pdf'" class="w-full h-full object-contain"></canvas>
+        <video x-ref="mp4" x-show="file?.kind==='mp4'" controls playsinline class="w-full h-full object-contain"></video>
+        <iframe x-ref="link" x-show="!file && link" class="w-full h-full" allow="autoplay; fullscreen"></iframe>
+        <p x-show="pdfError" class="absolute inset-0 flex items-center justify-center text-red-400" x-text="pdfError"></p>
+      </div>
+      <p class="text-xs text-neutral-500 mt-2" x-show="file?.kind==='pdf'">Phím tắt: ← / → hoặc PageUp / PageDown khi đang ở trang này.</p>
+    </section>
+  </main>
+</body>
+</html>

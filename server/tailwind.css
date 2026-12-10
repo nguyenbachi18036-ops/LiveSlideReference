@@ -1,0 +1,4 @@
+/* Nguồn Tailwind — build ra client/css/tw.css bằng: npm run build:css */
+@import "tailwindcss" source(none);
+@source "../client/*.html";
+@source "../client/js/*.js";

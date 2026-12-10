@@ -1,0 +1,36 @@
+/* Style dùng chung (bổ sung cho Tailwind CDN) */
+:root { color-scheme: dark; }
+body { font-family: Inter, system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif; }
+[x-cloak] { display: none !important; }
+
+/* Đèn trạng thái */
+.lamp { width: .8rem; height: .8rem; border-radius: 999px; display: inline-block; flex: none; }
+.lamp-waiting { background: #6b7280; }
+.lamp-checking { background: #facc15; box-shadow: 0 0 10px #facc15aa; }
+.lamp-onair { background: #ef4444; box-shadow: 0 0 14px #ef4444; animation: blink 1s steps(2, start) infinite; }
+.badge-onair { animation: blink 1s steps(2, start) infinite; }
+@keyframes blink { to { opacity: .25; } }
+
+/* Ticker chạy chữ */
+.ticker { overflow: hidden; white-space: nowrap; }
+.ticker > span { display: inline-block; padding-left: 100%; animation: ticker 22s linear infinite; }
+@keyframes ticker { to { transform: translateX(-100%); } }
+
+/* Stage (Preview / Program monitor) */
+.stage { position: relative; aspect-ratio: 16 / 9; background: #000; overflow: hidden; container-type: inline-size; }
+.stage .layer { position: absolute; overflow: hidden; background: #000; }
+.stage .layer > video, .stage .layer > canvas, .stage .layer > iframe, .stage .layer > img { width: 100%; height: 100%; display: block; border: 0; }
+.stage .layer > video.contain, .stage .layer > canvas { object-fit: contain; }
+.stage .layer > video.cover { object-fit: cover; }
+.stage .placeholder { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; color: #6b7280; font-size: 2.2cqw; text-align: center; padding: 1rem; }
+.stage.editable .layer { outline: 1px dashed #60a5fa88; cursor: move; touch-action: none; }
+.stage.editable .layer.selected { outline: 2px solid #3b82f6; }
+.stage.editable .layer::after { content: attr(data-label); position: absolute; left: 4px; top: 4px; font: 600 10px/1 system-ui; color: #fff; background: #1d4ed8cc; padding: 3px 5px; border-radius: 3px; pointer-events: none; }
+.stage .handle { position: absolute; right: 0; bottom: 0; width: 16px; height: 16px; background: #3b82f6; cursor: nwse-resize; border-top-left-radius: 4px; z-index: 5; }
+.stage.editable .layer iframe { pointer-events: none; }
+/* Fit / Fill từng khung (data-fit do Stage đặt): contain = Fit (viền đen), cover = Fill (cắt giữa) */
+.stage .layer[data-fit="contain"] > video, .stage .layer[data-fit="contain"] > canvas { object-fit: contain; }
+.stage .layer[data-fit="cover"] > video, .stage .layer[data-fit="cover"] > canvas { object-fit: cover; }
+.stage .fitbtn { position: absolute; right: 4px; top: 4px; z-index: 6; font: 700 10px/1 system-ui; letter-spacing: .04em; color: #fff; background: #111827e6; border: 1px solid #60a5fa; border-radius: 3px; padding: 4px 6px; cursor: pointer; opacity: 0; transition: opacity .15s; }
+.stage .fitbtn:hover { background: #2563eb; }
+.stage.editable .layer:hover > .fitbtn, .stage.editable .layer.selected > .fitbtn { opacity: 1; }

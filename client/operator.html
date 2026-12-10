@@ -1,0 +1,308 @@
+<!doctype html>
+<html lang="vi">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <meta name="robots" content="noindex" />
+  <title>Hybrid Stage — Operator</title>
+  <link rel="stylesheet" href="/css/tw.css" />
+  <link rel="stylesheet" href="/css/app.css" />
+  <script src="/vendor/simplepeer.min.js"></script>
+  <script type="module" src="/js/operator.js"></script>
+</head>
+<body class="bg-neutral-950 text-neutral-100 min-h-screen text-sm" x-data="operator" x-cloak @keydown.window="onKey($event)">
+
+  <!-- ===== Đăng nhập ===== -->
+  <div x-show="!token" class="fixed inset-0 flex items-center justify-center p-4">
+    <form @submit.prevent="login" class="w-full max-w-sm bg-neutral-900 border border-neutral-800 rounded-2xl p-6">
+      <p class="text-xs uppercase tracking-[.3em] text-neutral-500">Hybrid Stage</p>
+      <h1 class="text-2xl font-bold mt-1">Operator Dashboard</h1>
+      <input x-model="password" type="password" autofocus placeholder="Mật khẩu kỹ thuật viên" class="mt-6 w-full rounded-lg bg-neutral-800 border border-neutral-700 px-3 py-2.5 focus:outline-none focus:border-blue-500" />
+      <p class="text-red-400 mt-2" x-show="loginError" x-text="loginError"></p>
+      <button class="mt-5 w-full rounded-lg bg-blue-600 hover:bg-blue-500 py-2.5 font-semibold">Đăng nhập</button>
+    </form>
+  </div>
+
+  <div x-show="token" class="flex flex-col min-h-screen">
+    <!-- ===== Top bar ===== -->
+    <header class="flex flex-wrap items-center gap-3 px-4 py-2.5 border-b border-neutral-800 bg-neutral-900">
+      <b class="tracking-wide">HYBRID STAGE · OPERATOR</b>
+      <span class="flex items-center gap-1.5" :class="online ? 'text-emerald-400' : 'text-red-400'">
+        <span class="lamp" :class="online ? 'bg-emerald-400' : 'bg-red-500'"></span><span x-text="online ? 'Online' : 'Mất kết nối'"></span>
+      </span>
+      <form @submit.prevent="sendTicker" class="flex items-center gap-2 flex-1 min-w-[280px] max-w-2xl ml-4">
+        <span class="text-neutral-400">📢</span>
+        <input x-model="tickerInput" maxlength="300" placeholder="Thông báo ticker gửi tới Sảnh & các phòng…" class="flex-1 rounded bg-neutral-800 border border-neutral-700 px-2 py-1.5 focus:outline-none focus:border-amber-400" />
+        <button class="rounded bg-amber-500 hover:bg-amber-400 text-black font-semibold px-3 py-1.5">Gửi</button>
+        <button type="button" @click="tickerInput=''; sendTicker()" class="rounded bg-neutral-800 hover:bg-neutral-700 px-3 py-1.5">Xóa</button>
+      </form>
+      <div class="ml-auto flex items-center gap-2">
+        <button @click="openProgram" class="rounded bg-neutral-800 hover:bg-neutral-700 px-3 py-1.5">↗ Mở Program Output</button>
+        <button @click="cleanup" class="rounded bg-neutral-800 hover:bg-red-700 px-3 py-1.5">Dọn dẹp sau sự kiện</button>
+        <button @click="logout" class="rounded px-3 py-1.5 text-neutral-400 hover:text-white">Đăng xuất</button>
+      </div>
+    </header>
+
+    <div class="flex-1 grid grid-cols-[340px_1fr] min-h-0">
+      <!-- ===== Danh sách đội ===== -->
+      <aside class="border-r border-neutral-800 p-3 overflow-y-auto flex flex-col gap-2">
+        <div class="flex items-center justify-between px-1">
+          <h2 class="font-semibold text-neutral-300">Đội thi <span class="text-neutral-500" x-text="'(' + teams.length + ')'"></span></h2>
+          <button @click="editMode=!editMode" class="text-xs text-neutral-400 hover:text-white" x-text="editMode ? 'Xong' : 'Sửa'"></button>
+        </div>
+        <template x-for="(t, i) in teams" :key="t.id">
+          <div class="rounded-lg border p-2.5 transition"
+               :class="t.id===previewId ? 'border-emerald-500 bg-emerald-500/5' : t.id===programId ? 'border-red-600 bg-red-600/5' : 'border-neutral-800 bg-neutral-900'">
+            <div class="flex items-center gap-2">
+              <span class="lamp" :class="'lamp-' + t.status"></span>
+              <span class="text-neutral-500 font-mono text-xs" x-text="i < 9 ? i+1 : ''"></span>
+              <b class="truncate" x-text="t.name"></b>
+              <span x-show="t.id===programId" class="ml-auto text-[10px] font-bold bg-red-600 rounded px-1.5 py-0.5">PGM</span>
+              <span x-show="t.id===previewId" class="text-[10px] font-bold bg-emerald-600 rounded px-1.5 py-0.5" :class="t.id!==programId && 'ml-auto'">PVW</span>
+            </div>
+            <div class="mt-1.5 flex flex-wrap gap-x-3 gap-y-1 text-xs text-neutral-400">
+              <span :class="t.online ? 'text-neutral-200' : ''" x-text="'👥 ' + t.online + ' online'"></span>
+              <span :class="t.hasBackup ? 'text-emerald-400' : 'text-red-400'" x-text="t.hasBackup ? '✓ ' + backupLabel(t) : '✗ chưa có dự phòng'"></span>
+              <span :class="t.sharing ? 'text-emerald-400' : 'text-neutral-500'" x-text="t.sharing ? '● đang share' : '○ chưa share'"></span>
+            </div>
+            <div class="mt-2 flex gap-2" x-show="!editMode">
+              <button @click="knock(t.id)" class="flex-1 rounded bg-neutral-800 hover:bg-emerald-700 py-1.5 font-medium">🔔 Gõ cửa</button>
+              <button @click="setStatus(t.id,'waiting')" x-show="t.status==='checking' && t.id!==programId" title="Trả về trạng thái chờ" class="rounded bg-neutral-800 hover:bg-neutral-700 px-2">↺</button>
+            </div>
+            <div class="mt-2 grid grid-cols-[1fr_70px] gap-2" x-show="editMode">
+              <input :value="t.name" @change="patchTeam(t.id, { name: $event.target.value })" class="rounded bg-neutral-800 border border-neutral-700 px-2 py-1" />
+              <input :value="t.pin" @change="patchTeam(t.id, { pin: $event.target.value })" maxlength="4" class="rounded bg-neutral-800 border border-neutral-700 px-2 py-1 font-mono text-center" title="PIN" />
+              <div class="col-span-2 flex gap-2 text-xs">
+                <button @click="moveTeam(t.id,-1)" class="rounded bg-neutral-800 px-2 py-1">↑</button>
+                <button @click="moveTeam(t.id,1)" class="rounded bg-neutral-800 px-2 py-1">↓</button>
+                <a :href="'/room/' + t.id" target="_blank" class="rounded bg-neutral-800 px-2 py-1">Link phòng</a>
+                <button @click="removeTeam(t)" class="ml-auto rounded bg-neutral-800 hover:bg-red-700 px-2 py-1">Xóa</button>
+              </div>
+            </div>
+          </div>
+        </template>
+        <form x-show="editMode" @submit.prevent="addTeam" class="rounded-lg border border-dashed border-neutral-700 p-2.5 grid grid-cols-[1fr_70px] gap-2">
+          <input x-model="newTeam.name" required placeholder="Tên đội mới" class="rounded bg-neutral-800 border border-neutral-700 px-2 py-1" />
+          <input x-model="newTeam.pin" required pattern="\d{4}" maxlength="4" placeholder="PIN" class="rounded bg-neutral-800 border border-neutral-700 px-2 py-1 font-mono text-center" />
+          <button class="col-span-2 rounded bg-blue-600 hover:bg-blue-500 py-1.5">+ Thêm đội</button>
+        </form>
+        <p class="text-xs text-neutral-500 px-1 mt-auto pt-3">Phím tắt: <b>1–9</b> gõ cửa đội · <b>Ctrl+Enter</b> PUSH · <b>Ctrl+.</b> cắt đen · <b>←/→</b> slide Program</p>
+      </aside>
+
+      <!-- ===== Monitors ===== -->
+      <main class="p-4 grid grid-cols-2 gap-4 content-start">
+        <!-- PREVIEW / Scene Composer -->
+        <section>
+          <div class="flex items-center gap-2 mb-2">
+            <span class="rounded bg-emerald-600 text-xs font-bold px-2 py-0.5">PREVIEW</span>
+            <b x-text="previewTeam?.name || '— chưa gõ cửa đội nào —'"></b>
+            <span x-show="previewTeam && previewTeam.id===programId" class="text-xs text-red-400 font-semibold">(đang ON-AIR — đổi nguồn áp dụng ngay)</span>
+            <span class="ml-auto font-mono text-xs text-neutral-400" x-text="previewStats"></span>
+          </div>
+          <div x-ref="preview" class="rounded ring-2 ring-emerald-600"></div>
+
+          <div class="mt-3 rounded-xl bg-neutral-900 border border-neutral-800 p-3 flex flex-col gap-3">
+            <!-- Templates -->
+            <div class="flex flex-wrap items-center gap-2">
+              <span class="text-neutral-400 w-20">Bố cục</span>
+              <template x-for="tp in templates" :key="tp.id">
+                <button @click="applyTemplate(tp.id)" class="rounded px-3 py-1.5 border"
+                        :class="scene.template===tp.id ? 'bg-blue-600 border-blue-500' : 'bg-neutral-800 border-neutral-700 hover:bg-neutral-700'" x-text="tp.label"></button>
+              </template>
+              <span x-show="scene.template==='custom'" class="text-xs text-blue-300">Tùy chỉnh (kéo thả)</span>
+              <label class="ml-auto flex items-center gap-1.5" title="Dùng ảnh nền tùy chỉnh (mục Giao diện Program bên dưới)"><input type="checkbox" x-model="scene.bgImage" @change="sceneChanged()" /> Ảnh nền</label>
+              <label class="flex items-center gap-1.5"><input type="checkbox" x-model="scene.face.visible" @change="sceneChanged()" /> Lớp mặt</label>
+            </div>
+            <!-- Fit / Fill từng khung -->
+            <div class="flex flex-wrap items-center gap-2">
+              <span class="text-neutral-400 w-20">Khung hình</span>
+              <template x-for="fr in [{ k: 'slide', label: 'Slide' }, { k: 'face', label: 'Mặt' }]" :key="fr.k">
+                <div class="flex items-center gap-1.5">
+                  <span class="text-xs text-neutral-400" x-text="fr.label"></span>
+                  <template x-for="f in fits" :key="f.id">
+                    <button @click="setFit(fr.k, f.id)" :title="f.hint" class="rounded px-3 py-1.5 border"
+                            :class="fitOf(fr.k)===f.id ? 'bg-blue-600 border-blue-500' : 'bg-neutral-800 border-neutral-700 hover:bg-neutral-700'" x-text="f.label"></button>
+                  </template>
+                </div>
+              </template>
+              <span class="text-xs text-neutral-500">Fit = giữ trọn, có viền đen · Fill = phủ kín, cắt giữa · rê chuột vào khung trên Preview để đổi nhanh</span>
+            </div>
+            <!-- Camera Zoom -->
+            <div class="flex flex-wrap items-center gap-2">
+              <span class="text-neutral-400 w-20">Camera mặt</span>
+              <select x-model="faceDeviceId" @change="pickCamera()" class="flex-1 min-w-0 rounded bg-neutral-800 border border-neutral-700 px-2 py-1.5">
+                <option value="">— Chọn Zoom Virtual Camera —</option>
+                <template x-for="c in cameras" :key="c.deviceId"><option :value="c.deviceId" x-text="c.label || 'Camera ' + c.deviceId.slice(0,6)"></option></template>
+              </select>
+              <button @click="loadCameras(true)" class="rounded bg-neutral-800 hover:bg-neutral-700 px-3 py-1.5">↻ Quét camera</button>
+            </div>
+            <!-- Capture màn hình làm khung mặt (Zoom hiện mặt người nói ở màn hình phụ) -->
+            <div class="flex flex-col gap-2">
+              <div class="flex flex-wrap items-center gap-2">
+                <span class="text-neutral-400 w-20">Hoặc</span>
+                <button x-show="!capturing" @click="openDisplayPicker()" class="rounded bg-sky-700 hover:bg-sky-600 px-3 py-1.5">🖥 Capture màn hình</button>
+                <template x-if="capturing">
+                  <div class="flex flex-wrap items-center gap-2">
+                    <span class="rounded bg-red-600/20 text-red-300 border border-red-700 px-2 py-1 text-xs font-semibold">● Đang capture: <span x-text="captureLabel"></span></span>
+                    <button @click="openDisplayPicker()" class="rounded bg-neutral-800 hover:bg-neutral-700 px-3 py-1.5">Đổi màn hình</button>
+                    <button @click="stopCapture()" class="rounded bg-red-700 hover:bg-red-600 px-3 py-1.5">■ Dừng capture</button>
+                  </div>
+                </template>
+              </div>
+              <div x-show="captureWarn" class="text-xs text-amber-300" x-text="captureWarn"></div>
+              <div x-show="displayPicker" class="rounded-lg border border-sky-800 bg-sky-950/40 p-2.5 flex flex-col gap-2">
+                <div class="flex items-center gap-2">
+                  <span class="text-sm font-semibold">Chọn màn hình làm khung mặt</span>
+                  <span class="text-xs text-neutral-400" x-show="displays" x-text="'Phát hiện ' + (displays?.length || 0) + ' màn hình'"></span>
+                  <button @click="displayPicker=false" class="ml-auto text-neutral-400 hover:text-white px-2">✕</button>
+                </div>
+                <div class="flex flex-wrap gap-2">
+                  <template x-for="d in (displays || [])" :key="d.index">
+                    <button @click="captureScreen(d)" class="rounded-lg border border-neutral-600 bg-neutral-800 hover:bg-sky-700 hover:border-sky-500 px-3 py-2 text-left min-w-[9rem]">
+                      <div class="font-semibold" x-text="'Display ' + d.index"></div>
+                      <div class="text-xs text-neutral-400" x-text="d.width + '×' + d.height + (d.isPrimary ? ' · chính' : '') + (d.isCurrent ? ' · màn này' : '')"></div>
+                      <div class="text-xs text-neutral-500 truncate max-w-[12rem]" x-show="d.label" x-text="d.label"></div>
+                    </button>
+                  </template>
+                  <button x-show="!displays" @click="captureScreen(null)" class="rounded-lg border border-neutral-600 bg-neutral-800 hover:bg-sky-700 px-3 py-2">Chọn màn hình…</button>
+                </div>
+                <div class="text-xs text-neutral-400" x-show="displaysNote" x-text="displaysNote"></div>
+                <div class="text-xs text-neutral-500" x-show="displays">Sau khi bấm, Chrome mở hộp thoại: chọn tab <b>Toàn màn hình</b> rồi chọn đúng màn hình đó (trình duyệt không cho web tự chọn). App sẽ đối chiếu độ phân giải và báo nếu nhầm.</div>
+              </div>
+            </div>
+            <!-- Source switcher -->
+            <div class="flex flex-wrap items-center gap-2" x-show="previewTeam">
+              <span class="text-neutral-400 w-20">Nguồn</span>
+              <template x-for="s in sources" :key="s.id">
+                <button @click="switchSource(previewTeam.id, s.id)" :disabled="!sourceAvailable(previewTeam, s.id)"
+                        class="rounded px-3 py-1.5 border disabled:opacity-30"
+                        :class="previewTeam?.activeSource===s.id ? 'bg-amber-500 text-black border-amber-400 font-semibold' : 'bg-neutral-800 border-neutral-700 hover:bg-neutral-700'" x-text="s.label"></button>
+              </template>
+              <template x-if="isPdf(previewTeam)">
+                <div class="ml-auto flex items-center gap-1">
+                  <button @click="slide(previewTeam.id,-1)" class="rounded bg-neutral-800 hover:bg-neutral-700 px-2.5 py-1.5">◀</button>
+                  <span class="font-mono w-16 text-center" x-text="previewTeam.page + '/' + (previewTeam.pageCount||'?')"></span>
+                  <button @click="slide(previewTeam.id,1)" class="rounded bg-neutral-800 hover:bg-neutral-700 px-2.5 py-1.5">▶</button>
+                </div>
+              </template>
+              <template x-if="isMp4(previewTeam)">
+                <div class="ml-auto flex items-center gap-1">
+                  <button @click="previewMedia('play')" class="rounded bg-neutral-800 px-2.5 py-1.5">▶</button>
+                  <button @click="previewMedia('pause')" class="rounded bg-neutral-800 px-2.5 py-1.5">⏸</button>
+                  <button @click="previewMedia('restart')" class="rounded bg-neutral-800 px-2.5 py-1.5">⏮</button>
+                </div>
+              </template>
+            </div>
+          </div>
+
+          <!-- Giao diện Program: ảnh chờ, ảnh nền Side-by-side, đổ bóng, độ sáng nền, làm mờ nền -->
+          <div class="mt-3 rounded-xl bg-neutral-900 border border-neutral-800 p-3 flex flex-col gap-3">
+            <div class="flex items-center gap-2">
+              <b class="text-neutral-300">Giao diện Program</b>
+              <span class="text-xs text-neutral-500">áp dụng ngay cho Program Output</span>
+            </div>
+            <template x-for="it in [{ kind: 'waiting', key: 'waitingImage', label: 'Ảnh chờ', hint: 'Hiện toàn màn hình khi chưa có đội lên sóng' }, { kind: 'background', key: 'sceneBg', label: 'Ảnh nền', hint: 'Nền cho bố cục Side-by-side (bật ô Ảnh nền ở trên)' }]" :key="it.kind">
+              <div class="flex items-center gap-3">
+                <span class="text-neutral-400 w-20" x-text="it.label"></span>
+                <div class="w-24 aspect-video rounded bg-black border border-neutral-700 overflow-hidden flex items-center justify-center flex-none">
+                  <img x-show="state.look?.[it.key]" :src="state.look?.[it.key]?.url || ''" class="w-full h-full object-cover" alt="" />
+                  <span x-show="!state.look?.[it.key]" class="text-[10px] text-neutral-600">chưa có</span>
+                </div>
+                <div class="flex-1 min-w-0">
+                  <p class="text-xs text-neutral-500" x-text="it.hint"></p>
+                  <p class="text-xs text-neutral-300 truncate" x-show="state.look?.[it.key]" x-text="state.look?.[it.key]?.name"></p>
+                </div>
+                <label class="rounded bg-neutral-800 hover:bg-neutral-700 px-3 py-1.5 cursor-pointer whitespace-nowrap">
+                  <span x-text="lookUploading===it.kind ? 'Đang tải…' : (state.look?.[it.key] ? 'Đổi ảnh' : 'Chọn ảnh')"></span>
+                  <input type="file" accept="image/png,image/jpeg,image/webp,image/gif" class="hidden" @change="uploadLook(it.kind, $event)" :disabled="!!lookUploading" />
+                </label>
+                <button x-show="state.look?.[it.key]" @click="removeLook(it.kind)" class="rounded bg-neutral-800 hover:bg-red-700 px-2 py-1.5" title="Gỡ ảnh">✕</button>
+              </div>
+            </template>
+            <div class="flex items-center gap-3">
+              <span class="text-neutral-400 w-20">Đổ bóng</span>
+              <input type="range" min="0" max="100" step="1" x-model.number="lookShadow" @input="lookInput()" class="flex-1 accent-blue-500" />
+              <span class="font-mono w-12 text-right" x-text="lookShadow ? lookShadow + '%' : 'Tắt'"></span>
+            </div>
+            <div class="flex items-center gap-3">
+              <span class="text-neutral-400 w-20">Sáng nền</span>
+              <input type="range" min="0" max="150" step="1" x-model.number="lookBrightness" @input="lookInput()" class="flex-1 accent-blue-500" />
+              <span class="font-mono w-12 text-right" x-text="lookBrightness + '%'"></span>
+              <button @click="lookBrightness=100; lookInput()" class="rounded bg-neutral-800 hover:bg-neutral-700 px-2 py-1 text-xs" title="Về 100%">↺</button>
+            </div>
+            <div class="flex items-center gap-3" title="Làm mờ ảnh nền Side-by-side (px tính theo khung 1920 px)">
+              <span class="text-neutral-400 w-20">Làm mờ nền</span>
+              <input type="range" min="0" max="40" step="1" x-model.number="lookBlur" @input="lookInput()" class="flex-1 accent-blue-500" />
+              <span class="font-mono w-12 text-right" x-text="lookBlur ? lookBlur + 'px' : 'Tắt'"></span>
+              <button @click="lookBlur=0; lookInput()" class="rounded bg-neutral-800 hover:bg-neutral-700 px-2 py-1 text-xs" title="Tắt làm mờ">↺</button>
+            </div>
+            <p class="text-red-400 text-xs" x-show="lookError" x-text="lookError"></p>
+          </div>
+        </section>
+
+        <!-- PROGRAM -->
+        <section>
+          <div class="flex items-center gap-2 mb-2">
+            <span class="rounded bg-red-600 text-xs font-bold px-2 py-0.5 badge-onair" x-show="programId">ON-AIR</span>
+            <span class="rounded bg-neutral-700 text-xs font-bold px-2 py-0.5" x-show="!programId">PROGRAM</span>
+            <b x-text="programTeam?.name || '— màn hình đen —'"></b>
+            <span class="ml-auto font-mono text-xs text-neutral-400" x-text="programStats"></span>
+          </div>
+          <div x-ref="program" class="rounded ring-2 ring-red-600"></div>
+
+          <div class="mt-3 rounded-xl bg-neutral-900 border border-neutral-800 p-3 flex flex-col gap-3">
+            <div class="flex flex-wrap items-center gap-2">
+              <span class="text-neutral-400 w-20">Chuyển cảnh</span>
+              <select x-model="scene.transition" @change="sceneChanged()" class="rounded bg-neutral-800 border border-neutral-700 px-2 py-1.5">
+                <option value="fade">Fade</option><option value="cut">Cut</option><option value="move">Move</option>
+              </select>
+              <input x-show="scene.transition==='fade'" type="number" min="100" max="3000" step="100" x-model.number="scene.duration" @change="sceneChanged()" class="w-20 rounded bg-neutral-800 border border-neutral-700 px-2 py-1.5" />
+              <span x-show="scene.transition==='fade'" class="text-neutral-500">ms</span>
+              <label class="flex items-center gap-1.5 ml-3"><input type="checkbox" x-model="scene.audio" @change="sceneChanged()" /> Âm thanh slide</label>
+            </div>
+            <!-- Move: khung slide + khung mặt trượt/co giãn từ vị trí đang lên sóng sang bố cục mới -->
+            <div x-show="scene.transition==='move'" x-cloak class="flex flex-wrap items-center gap-2">
+              <span class="text-neutral-400 w-20">Move</span>
+              <input type="range" min="200" max="800" step="50" x-model.number="scene.moveDuration" @change="sceneChanged(); previewMove()" class="w-24 accent-blue-500" title="Thời lượng" />
+              <span class="font-mono text-xs w-16" x-text="scene.moveDuration + ' ms'"></span>
+              <select x-model="scene.easing" @change="sceneChanged(); previewMove()" class="rounded bg-neutral-800 border border-neutral-700 px-2 py-1.5">
+                <template x-for="e in easings" :key="e.id"><option :value="e.id" x-text="e.label" :selected="e.id===scene.easing"></option></template>
+              </select>
+              <button @click="previewMove()" class="rounded bg-neutral-800 hover:bg-neutral-700 border border-neutral-700 px-2.5 py-1.5" title="Chạy thử trên Preview: từ bố cục đang lên sóng sang bố cục Preview">▶ Xem thử</button>
+            </div>
+            <div class="flex gap-2">
+              <button @click="push()" :disabled="!previewTeam" class="flex-1 rounded-lg bg-red-600 hover:bg-red-500 disabled:opacity-40 py-3 text-base font-bold tracking-wide">PUSH TO PROGRAM ⏎</button>
+              <button @click="cutToBlack()" class="rounded-lg bg-neutral-800 hover:bg-neutral-700 px-4 font-semibold">Cắt đen</button>
+            </div>
+
+            <!-- Điều khiển nhanh đội đang ON-AIR -->
+            <div x-show="programTeam" class="border-t border-neutral-800 pt-3 flex flex-col gap-2">
+              <div class="flex flex-wrap items-center gap-2">
+                <span class="text-neutral-400 w-20">Nguồn PGM</span>
+                <template x-for="s in sources" :key="s.id">
+                  <button @click="switchSource(programTeam.id, s.id)" :disabled="!sourceAvailable(programTeam, s.id)"
+                          class="rounded px-3 py-1.5 border disabled:opacity-30"
+                          :class="programTeam?.activeSource===s.id ? 'bg-red-600 border-red-500 font-semibold' : 'bg-neutral-800 border-neutral-700 hover:bg-neutral-700'" x-text="s.label"></button>
+                </template>
+              </div>
+              <div class="flex flex-wrap items-center gap-2" x-show="isPdf(programTeam)">
+                <span class="text-neutral-400 w-20">Override</span>
+                <button @click="slide(programTeam.id,-1)" class="rounded bg-neutral-800 hover:bg-neutral-700 px-4 py-2 font-semibold">◀ Prev</button>
+                <span class="font-mono w-16 text-center text-base" x-text="(programTeam?.page||1) + '/' + (programTeam?.pageCount||'?')"></span>
+                <button @click="slide(programTeam.id,1)" class="rounded bg-neutral-800 hover:bg-neutral-700 px-4 py-2 font-semibold">Next ▶</button>
+              </div>
+              <div class="flex flex-wrap items-center gap-2" x-show="isMp4(programTeam)">
+                <span class="text-neutral-400 w-20">Video PGM</span>
+                <button @click="mediaCmd('play')" class="rounded bg-neutral-800 hover:bg-neutral-700 px-3 py-1.5">▶ Play</button>
+                <button @click="mediaCmd('pause')" class="rounded bg-neutral-800 hover:bg-neutral-700 px-3 py-1.5">⏸ Pause</button>
+                <button @click="mediaCmd('restart')" class="rounded bg-neutral-800 hover:bg-neutral-700 px-3 py-1.5">⏮ Từ đầu</button>
+              </div>
+            </div>
+          </div>
+          <p class="text-red-400 mt-2" x-show="error" x-text="error"></p>
+        </section>
+      </main>
+    </div>
+  </div>
+</body>
+</html>

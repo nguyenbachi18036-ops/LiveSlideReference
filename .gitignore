@@ -1,0 +1,9 @@
+node_modules/
+server/.env
+server/data/
+server/uploads/*
+!server/uploads/.gitkeep
+*.pem
+server/certs/
+*.log
+*.bak
