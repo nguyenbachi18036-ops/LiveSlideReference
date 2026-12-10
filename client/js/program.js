@@ -7,7 +7,10 @@ import { Stage, moveAnim, withRectsOf } from './stage.js';
 import { loadPdf } from './pdf.js';
 import { FaceReceiver } from './faceCapture.js';
 
-const token = localStorage.getItem(OP_TOKEN_KEY);
+// /obs-output (OBS Browser Source): OBS không dùng chung localStorage với trình duyệt → nhận token chỉ-xem qua ?token=
+const OBS = location.pathname.startsWith('/obs-output');
+const urlToken = new URLSearchParams(location.search).get('token');
+const token = urlToken || localStorage.getItem(OP_TOKEN_KEY);
 const $ = (s) => document.querySelector(s);
 
 if (!token) showLogin();
@@ -21,7 +24,10 @@ function showLogin() {
     try {
       const { token } = await api('/api/operator/login', { method: 'POST', body: { password: box.querySelector('input').value } });
       localStorage.setItem(OP_TOKEN_KEY, token);
-      location.reload();
+      // URL có token cũ/sai → bỏ token khỏi URL để dùng token vừa đăng nhập
+      const u = new URL(location.href);
+      u.searchParams.delete('token');
+      location.replace(u.href);
     } catch (err) {
       box.querySelector('input').value = '';
       box.querySelector('input').placeholder = err.message;
@@ -44,7 +50,7 @@ function start() {
   const clone = (o) => (o ? JSON.parse(JSON.stringify(o)) : null);
 
   sock.on('room:kicked', () => {
-    localStorage.removeItem(OP_TOKEN_KEY);
+    if (!urlToken) localStorage.removeItem(OP_TOKEN_KEY);
     sock.close();
     showLogin();
   });
@@ -135,6 +141,7 @@ function start() {
     // dựng scene mới ở lớp sau, chờ nội dung sẵn sàng (tối đa 1.5s)
     await Promise.race([back.set(scene, team), new Promise((r) => setTimeout(r, 1500))]);
     if (my !== seq) return; // đã có lệnh mới hơn
+    if (OBS) back.unmute(); // OBS cho autoplay có tiếng → tiếng MP4 vào thẳng mixer OBS
     // Fade dùng duration; Move từ màn hình đen/ảnh chờ (chưa có khung để trượt) → fade theo thời lượng Move; Cut = 0; về đen: fade nhẹ
     const dur = !scene ? 400 : scene.transition === 'fade' ? scene.duration : anim ? anim.duration : 0;
     back.el.style.zIndex = 2;

@@ -14,6 +14,7 @@ Zoom Virtual Camera (máy hiện trường) ─► ghép lớp "mặt" trong Sce
 | Phòng đội | `/room/:teamId` | Thí sinh: share màn hình, nộp PDF/MP4/link dự phòng, đồng bộ slide |
 | Operator Dashboard | `/operator` | Kỹ thuật viên (mật khẩu tĩnh) |
 | Program Output | `/program` (alias `/viewer`) | Màn hình sạch xuất HDMI |
+| OBS Output | `/obs-output?token=…&bg=…` | Program cho OBS Browser Source (nền trong suốt / đen / xanh chroma) |
 
 ## Công nghệ
 - **Server**: Node.js ≥ 18, Express 5, WebSocket thuần (`ws`), `multer`. Trạng thái giữ trong RAM + ghi `server/data/state.json` (chống reload/restart).
@@ -82,6 +83,7 @@ Có thể dùng Metered / Cloudflare Calls TURN / tự dựng coturn.
    - Mở `/operator`, đăng nhập. Bấm **↻ Quét camera** và chọn camera Zoom (tự chọn nếu tên có chữ "Zoom").
    - Bấm **↗ Mở Program Output**, kéo cửa sổ sang màn hình ngoài, bấm **F** (hoặc double-click) để fullscreen. Program dùng chung đăng nhập với Operator trên cùng trình duyệt.
    - Nên chạy Chrome với `--autoplay-policy=no-user-gesture-required` để Program phát tiếng ngay; nếu không, click 1 lần vào cửa sổ Program để bật tiếng.
+   - **Đưa vào OBS Studio** (thay cho/song song với HDMI): bấm **🎥 OBS Output** → chọn nền → **Copy URL**. Trong OBS: *Sources → + → Browser*, dán URL, Width 1920 × Height 1080, bật *Control audio via OBS*, bỏ *Shutdown source when not visible*. URL chứa token **chỉ-xem** (`pg.…`, không điều khiển được Operator), tự hết hạn khi đổi `OPERATOR_PASSWORD`. Nền mặc định trong suốt: phần không có slide/mặt xuyên thấu để chồng lên camera trong OBS; `bg=black` / `bg=green` / `bg=#rrggbb` cho nền màu.
 2. **Thí sinh** vào `/`, chọn đội, nhập tên + PIN → Team Room. Nộp file PDF/MP4 hoặc link Canva/Google Slides dự phòng, rồi **Bắt đầu Share Màn Hình** (chọn tab trình chiếu, tick "Chia sẻ âm thanh" nếu có video).
 3. **Kỹ thuật viên**:
    - **Gõ cửa** (phím `1`–`9`) đội sắp thi → xem ở PREVIEW, đội nhận thông báo, đèn chuyển vàng. Program **không bị ảnh hưởng**, đồng thời Program **preload ngầm** PDF/MP4 + giữ sẵn kết nối WebRTC của đội đó.
