@@ -14,6 +14,7 @@ const { WebSocketServer } = require('ws');
 
 const { RoomManager } = require('./roomManager');
 const { createAuth } = require('./auth');
+const { createLiveKit } = require('./livekit');
 const { createUploader, createImageUploader, imageInfo, fileInfo, removeFileByUrl, cleanupAll, toEmbedUrl } = require('./uploadHandler');
 
 // ---------------- config ----------------
@@ -46,17 +47,39 @@ function iceServers() {
   return list;
 }
 const VIDEO_BITRATE_KBPS = Number(process.env.VIDEO_BITRATE_KBPS) || 6000;
+const SHARE_CODEC = ['vp8', 'h264', 'vp9', 'av1'].includes(process.env.SHARE_CODEC) ? process.env.SHARE_CODEC : 'vp8';
 
 fs.mkdirSync(UPLOAD_DIR, { recursive: true });
 const rooms = new RoomManager(path.join(DATA_DIR, 'state.json'));
-const auth = createAuth({ dataDir: DATA_DIR, operatorPassword: OPERATOR_PASSWORD });
+const auth = createAuth({
+  dataDir: DATA_DIR,
+  operatorPassword: OPERATOR_PASSWORD,
+  sessionHours: process.env.SESSION_TTL_HOURS,
+  obsDays: process.env.OBS_TOKEN_TTL_DAYS,
+});
+const livekit = createLiveKit();
 const upload = createUploader(UPLOAD_DIR, MAX_UPLOAD_MB);
 const uploadImage = createImageUploader(UPLOAD_DIR, 30);
+
+/** TRUST_PROXY: bỏ trống = loopback; số = số lớp proxy; hoặc danh sách IP/CIDR ngăn cách bằng dấu phẩy. "true" không được chấp nhận. */
+function trustProxy(v) {
+  v = (v || '').trim();
+  if (!v) return 'loopback';
+  if (/^\d+$/.test(v)) return Number(v);
+  if (/^(false|off|no)$/i.test(v)) return false;
+  if (/^true$/i.test(v)) {
+    console.warn('[!] TRUST_PROXY=true cho phép giả IP — dùng "loopback".');
+    return 'loopback';
+  }
+  return v.split(',').map((x) => x.trim()).filter(Boolean);
+}
 
 // ---------------- HTTP ----------------
 const app = express();
 app.disable('x-powered-by');
-app.set('trust proxy', true);
+// Chỉ tin header X-Forwarded-For do proxy đáng tin gửi tới (mặc định: proxy cùng máy như cloudflared, Caddy, nginx).
+// Tin mọi proxy thì ai cũng giả được IP để vượt giới hạn số lần nhập sai PIN.
+app.set('trust proxy', trustProxy(process.env.TRUST_PROXY));
 app.use(express.json({ limit: '64kb' }));
 
 const sendPage = (name) => (req, res) => res.sendFile(path.join(CLIENT_DIR, name));
@@ -71,6 +94,7 @@ const nm = (p) => path.join(__dirname, 'node_modules', p);
 const vendorOpts = { maxAge: '7d', immutable: true };
 app.get('/vendor/alpine.js', (req, res) => res.sendFile(nm('alpinejs/dist/module.esm.min.js'), vendorOpts));
 app.get('/vendor/simplepeer.min.js', (req, res) => res.sendFile(nm('simple-peer/simplepeer.min.js'), vendorOpts));
+app.get('/vendor/livekit-client.js', (req, res) => res.sendFile(nm('livekit-client/dist/livekit-client.umd.js'), vendorOpts));
 app.use('/vendor/pdfjs', express.static(nm('pdfjs-dist/build'), vendorOpts));
 app.use('/vendor/pdfjs-cmaps', express.static(nm('pdfjs-dist/cmaps'), vendorOpts));
 app.use('/vendor/pdfjs-fonts', express.static(nm('pdfjs-dist/standard_fonts'), vendorOpts));
@@ -90,9 +114,8 @@ const requireTeamOrOperator = (req, res, next) => {
   res.status(401).json({ error: 'Phiên đăng nhập hết hạn, vui lòng nhập lại PIN' });
 };
 
-app.get('/api/config', (req, res) =>
-  res.json({ iceServers: iceServers(), videoBitrateKbps: VIDEO_BITRATE_KBPS, httpsPort: httpsServer ? HTTPS_PORT : null })
-);
+// Công khai (chưa đăng nhập) → không trả iceServers vì có mật khẩu TURN; client nhận iceServers qua room:joined sau khi xác thực.
+app.get('/api/config', (req, res) => res.json({ httpsPort: httpsServer ? HTTPS_PORT : null }));
 
 app.get('/api/teams', (req, res) => res.json(rooms.viewFor('hall')));
 
@@ -304,6 +327,7 @@ const hub = {
         c.ws.close(4001, 'kicked');
       }
     }
+    livekit.kickTeam(teamId);
   },
 };
 
@@ -346,7 +370,14 @@ const handlers = {
       if (!auth.verifyProgram(m.token)) return hub.send(c, { type: 'room:kicked', reason: 'auth' });
       c.role = role;
     } else return;
-    hub.send(c, { type: 'room:joined', id: c.id, role: c.role, teamId: c.teamId, iceServers: iceServers(), videoBitrateKbps: VIDEO_BITRATE_KBPS });
+    hub.send(c, {
+      type: 'room:joined',
+      id: c.id,
+      role: c.role,
+      teamId: c.teamId,
+      // Sảnh chờ chưa đăng nhập → không gửi cấu hình media (có mật khẩu TURN)
+      ...(c.role === 'hall' ? {} : { mediaEngine: livekit.engine, iceServers: iceServers(), videoBitrateKbps: VIDEO_BITRATE_KBPS, shareCodec: SHARE_CODEC }),
+    });
     hub.send(c, { type: 'room:state_update', state: rooms.viewFor(c.role, c.teamId) });
     broadcastState();
   },
@@ -429,6 +460,21 @@ const handlers = {
       rooms.setPageCount(m.teamId, m.pageCount);
       broadcastState();
     }
+  },
+
+  // ---- LiveKit ----
+  async 'livekit:token'(c) {
+    if (livekit.engine !== 'livekit' || !['team', 'operator', 'program'].includes(c.role)) return;
+    try {
+      hub.send(c, { type: 'livekit:token', ...(await livekit.token(c)) });
+    } catch (e) {
+      console.error('LiveKit token', e);
+      hub.send(c, { type: 'livekit:token', error: 'Máy chủ không cấp được quyền vào phòng LiveKit' });
+    }
+  },
+  // Operator/Program báo đang nhận luồng của đội → đội thấy ai đang xem
+  'share:viewing'(c, m) {
+    if (isViewer(c) && rooms.team(m.teamId)) hub.toTeam(m.teamId, { type: 'share:viewing', from: c.id, role: c.role, on: !!m.on });
   },
 
   // ---- WebRTC share ----
@@ -567,6 +613,7 @@ setInterval(() => {
 
 async function start() {
   server.listen(PORT, HOST, () => {
+    console.log(livekit.engine === 'livekit' ? `Truyền hình qua LiveKit: ${livekit.url} (phòng "${livekit.room}")` : 'Truyền hình kiểu P2P (chưa cấu hình LiveKit)');
     console.log(`Hybrid Stage chạy tại http://localhost:${PORT}`);
     console.log(`  Hall      http://localhost:${PORT}/`);
     console.log(`  Operator  http://localhost:${PORT}/operator`);

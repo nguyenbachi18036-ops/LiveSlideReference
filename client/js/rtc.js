@@ -51,6 +51,19 @@ async function tuneSenders(pc, kbps, hint) {
   }
 }
 
+/** Mở hộp thoại share màn hình của trình duyệt (dùng chung cho P2P và LiveKit). */
+export async function captureScreen() {
+  if (!window.isSecureContext) throw new Error('Share màn hình cần HTTPS — bấm vào thanh đỏ trên cùng để chuyển sang link https://');
+  if (!navigator.mediaDevices?.getDisplayMedia) throw new Error('Trình duyệt không hỗ trợ share màn hình (cần Chrome/Edge mới).');
+  return navigator.mediaDevices.getDisplayMedia({
+    video: { frameRate: { ideal: 60, max: 60 }, width: { ideal: 1920 }, height: { ideal: 1080 }, cursor: 'always' },
+    audio: { echoCancellation: false, noiseSuppression: false, autoGainControl: false },
+    selfBrowserSurface: 'exclude',
+    surfaceSwitching: 'include',
+    systemAudio: 'include',
+  });
+}
+
 /* ======================= Người share (Team Room) ======================= */
 export class Sharer {
   constructor(sock, cfg) {
@@ -80,15 +93,7 @@ export class Sharer {
   }
 
   async start(hint = 'detail') {
-    if (!window.isSecureContext) throw new Error('Share màn hình cần HTTPS — bấm vào thanh đỏ trên cùng để chuyển sang link https://');
-    if (!navigator.mediaDevices?.getDisplayMedia) throw new Error('Trình duyệt không hỗ trợ share màn hình (cần Chrome/Edge mới).');
-    const stream = await navigator.mediaDevices.getDisplayMedia({
-      video: { frameRate: { ideal: 60, max: 60 }, width: { ideal: 1920 }, height: { ideal: 1080 }, cursor: 'always' },
-      audio: { echoCancellation: false, noiseSuppression: false, autoGainControl: false },
-      selfBrowserSurface: 'exclude',
-      surfaceSwitching: 'include',
-      systemAudio: 'include',
-    });
+    const stream = await captureScreen();
     this.stream = stream;
     this.setHint(hint);
     const [v] = stream.getVideoTracks();
@@ -146,6 +151,29 @@ export class Sharer {
     } catch {}
     this.onchange();
   }
+}
+
+/** Đọc độ phân giải / fps / Mbps / RTT từ báo cáo getStats() của phía nhận, ghi vào e.stats. */
+export function applyInboundStats(e, rep) {
+  rep.forEach((r) => {
+    if (r.type === 'inbound-rtp' && r.kind === 'video') {
+      const now = r.timestamp;
+      const prev = e._prev;
+      const kbps = prev ? Math.round(((r.bytesReceived - prev.bytes) * 8) / (now - prev.t)) : 0;
+      e._prev = { bytes: r.bytesReceived, t: now };
+      e.stats = {
+        w: r.frameWidth || 0,
+        h: r.frameHeight || 0,
+        fps: Math.round(r.framesPerSecond || 0),
+        kbps,
+        lost: r.packetsLost || 0,
+        rtt: null,
+      };
+    }
+    if (r.type === 'candidate-pair' && r.state === 'succeeded' && r.nominated && e.stats) {
+      e.stats.rtt = r.currentRoundTripTime ? Math.round(r.currentRoundTripTime * 1000) : null;
+    }
+  });
 }
 
 /* ======================= Người xem (Operator / Program) ======================= */
@@ -281,25 +309,7 @@ export class Viewer {
       if (!pc || !e.stream) continue;
       try {
         const rep = await pc.getStats();
-        rep.forEach((r) => {
-          if (r.type === 'inbound-rtp' && r.kind === 'video') {
-            const now = r.timestamp;
-            const prev = e._prev;
-            const kbps = prev ? Math.round(((r.bytesReceived - prev.bytes) * 8) / (now - prev.t)) : 0;
-            e._prev = { bytes: r.bytesReceived, t: now };
-            e.stats = {
-              w: r.frameWidth || 0,
-              h: r.frameHeight || 0,
-              fps: Math.round(r.framesPerSecond || 0),
-              kbps,
-              lost: r.packetsLost || 0,
-              rtt: null,
-            };
-          }
-          if (r.type === 'candidate-pair' && r.state === 'succeeded' && r.nominated && e.stats) {
-            e.stats.rtt = r.currentRoundTripTime ? Math.round(r.currentRoundTripTime * 1000) : null;
-          }
-        });
+        applyInboundStats(e, rep);
         if (e.stats) this.sock.emit('webrtc:stats', { teamId, stats: e.stats });
       } catch {}
     }

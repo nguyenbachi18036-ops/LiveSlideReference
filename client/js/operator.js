@@ -1,7 +1,7 @@
 import Alpine from '/vendor/alpine.js';
 import { Socket } from './ws.js';
 import { api, uploadWithProgress, OP_TOKEN_KEY } from './common.js';
-import { Viewer } from './rtc.js';
+import { createViewer } from './media.js';
 import { Stage, TEMPLATES, defaultScene, fitOf, listCameras, moveAnim, withRectsOf } from './stage.js';
 import { screenFace, listDisplays, captureDisplay, FaceSender } from './faceCapture.js';
 
@@ -100,9 +100,17 @@ Alpine.data('operator', () => ({
     sock.on('connection', (v) => (this.online = v));
     sock.on('room:kicked', () => this.logout());
     sock.on('error', (m) => (this.error = m.message));
-    sock.on('room:joined', (m) => {
-      if (viewer) return;
-      viewer = new Viewer(sock, { iceServers: m.iceServers, videoBitrateKbps: m.videoBitrateKbps }, { reportStats: true });
+    let creating = false;
+    sock.on('room:joined', async (m) => {
+      if (viewer || creating) return;
+      creating = true;
+      try {
+        viewer = await createViewer(sock, m, { reportStats: true });
+      } catch (e) {
+        creating = false;
+        this.error = e.message + ' — tải lại trang để thử lại.';
+        return;
+      }
       previewStage = new Stage(this.$refs.preview, { viewer, editable: true, muted: true, onEdit: () => this.saveScene() });
       programStage = new Stage(this.$refs.program, { viewer, muted: true });
       faceSender = new FaceSender(sock, { iceServers: m.iceServers });

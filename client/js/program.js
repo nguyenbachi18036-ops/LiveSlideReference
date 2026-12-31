@@ -2,7 +2,7 @@
 // Nhận lệnh từ Operator qua WebSocket, dựng scene với transition, preload đội được gõ cửa.
 import { Socket } from './ws.js';
 import { api, OP_TOKEN_KEY } from './common.js';
-import { Viewer } from './rtc.js';
+import { createViewer } from './media.js';
 import { Stage, moveAnim, withRectsOf } from './stage.js';
 import { loadPdf } from './pdf.js';
 import { FaceReceiver } from './faceCapture.js';
@@ -55,9 +55,16 @@ function start() {
     showLogin();
   });
 
-  sock.on('room:joined', (m) => {
-    if (viewer) return;
-    viewer = new Viewer(sock, { iceServers: m.iceServers, videoBitrateKbps: m.videoBitrateKbps });
+  let creating = false;
+  sock.on('room:joined', async (m) => {
+    if (viewer || creating) return;
+    creating = true;
+    try {
+      viewer = await createViewer(sock, m);
+    } catch (e) {
+      console.error(e);
+      return setTimeout(() => location.reload(), 3000); // Program không có ai ngồi trước máy → tự tải lại
+    }
     stages = [new Stage($('#stageA'), { viewer, clean: true }), new Stage($('#stageB'), { viewer, clean: true })];
     stages[0].el.classList.add('front');
     preload = new Stage($('#preload'), { viewer, clean: true, muted: true });

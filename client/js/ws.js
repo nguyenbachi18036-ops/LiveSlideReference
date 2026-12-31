@@ -46,6 +46,10 @@ export class Socket {
     this.handlers.get(type).push(fn);
     return this;
   }
+  off(type, fn) {
+    const list = this.handlers.get(type);
+    if (list) this.handlers.set(type, list.filter((f) => f !== fn));
+  }
   emit(type, data = {}) {
     const s = JSON.stringify({ type, ...data });
     if (this.connected && this.ws.readyState === 1) this.ws.send(s);
