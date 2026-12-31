@@ -1,7 +1,7 @@
 import Alpine from '/vendor/alpine.js';
 import { Socket } from './ws.js';
 import { api, uploadWithProgress, fmtSize, teamTokenKey, STATUS_LABEL } from './common.js';
-import { Sharer } from './rtc.js';
+import { createSharer } from './media.js';
 import { renderPage } from './pdf.js';
 
 const teamId = decodeURIComponent(location.pathname.split('/')[2] || '');
@@ -51,13 +51,24 @@ Alpine.data('room', () => ({
       alert(m.reason || 'Phiên đã hết hạn');
       location.replace('/?team=' + encodeURIComponent(teamId));
     });
-    sock.on('room:joined', (m) => {
-      if (!this.sharer) {
-        this.sharer = new Sharer(sock, { iceServers: m.iceServers, videoBitrateKbps: m.videoBitrateKbps });
+    let creating = false;
+    sock.on('room:joined', async (m) => {
+      if (!this.sharer && !creating) {
+        creating = true;
+        try {
+          const sharer = await createSharer(sock, m);
+          sharer.__v_skip = true; // Alpine không bọc Proxy quanh đối tượng WebRTC / LiveKit (so sánh === sẽ sai)
+          this.sharer = sharer;
+        } catch (e) {
+          this.shareError = e.message + ' — tải lại trang để thử lại.';
+          return;
+        } finally {
+          creating = false;
+        }
         this.sharer.onchange = (reason) => {
           this.sharing = !!this.sharer.stream;
           this.viewers = this.sharer.viewers;
-          if (reason) this.shareError = reason;
+          if (reason !== undefined) this.shareError = reason;
           if (!this.sharing) {
             this.$refs.local.srcObject = null;
             this.remoteStats = '';

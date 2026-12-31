@@ -13,8 +13,8 @@ powershell -NoProfile -Command "(Get-Content '.env') -replace '^OPERATOR_PASSWOR
 set OPPW=
 :envok
 
-rem kiem tra ca thu vien moi them (selfsigned) de ban cu tu cai bo sung
-if exist "node_modules\selfsigned\" goto :depsok
+rem kiem tra thu vien moi them gan nhat (livekit-client) de ban cu tu cai bo sung
+if exist "node_modules\livekit-client\" goto :depsok
 echo Dang cai dat thu vien - chi lan dau...
 call npm install
 if errorlevel 1 goto :npmfail
